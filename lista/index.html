@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lista del súper</title>
+<meta name="theme-color" content="#1e6b47">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<style>
+  :root{--fondo:#f1f5f2;--tarjeta:#fff;--texto:#1b2420;--suave:#6b7a72;--linea:#e2e8e4;--verde:#1e6b47;--verdeClaro:#e3f1e9;--naranja:#b4530a}
+  @media (prefers-color-scheme:dark){:root{--fondo:#111614;--tarjeta:#1b221e;--texto:#e8efe9;--suave:#93a29a;--linea:#2a332e;--verde:#5cc994;--verdeClaro:#1f3a2b;--naranja:#fb9a4f}}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto);font-size:17px}
+  header{padding:18px 18px 6px;display:flex;align-items:center;gap:10px}
+  h1{font-size:22px;margin:0;flex:1}
+  #estado{font-size:12px;color:var(--suave);padding:0 18px 8px}
+  main{padding:0 12px 120px;max-width:560px;margin:0 auto}
+  .tabs{display:flex;gap:4px;background:var(--linea);border-radius:14px;padding:4px;margin-bottom:10px}
+  .tabs button{flex:1;border:0;border-radius:11px;padding:11px 4px;background:transparent;color:var(--suave);font-size:15px}
+  .tabs button.on{background:var(--tarjeta);color:var(--texto);font-weight:700}
+  .card{background:var(--tarjeta);border-radius:18px;padding:4px 14px}
+  .fila{display:flex;align-items:center;gap:8px;padding:11px 0;border-bottom:1px solid var(--linea)}
+  .fila:last-child{border-bottom:0}
+  .nombre{flex:1;min-width:0}
+  .nombre small{display:block;color:var(--suave);font-size:12px}
+  .tachado{text-decoration:line-through;color:var(--suave)}
+  .cant{display:flex;align-items:center;font-size:14px;white-space:nowrap}
+  .cant button{border:0;background:none;color:var(--verde);font-size:22px;font-weight:700;width:34px;height:34px}
+  .chip{border:1px solid var(--linea);background:none;color:var(--naranja);border-radius:10px;padding:6px 9px;font-size:13px;white-space:nowrap}
+  input[type=checkbox]{width:22px;height:22px;accent-color:var(--verde)}
+  .vacio{color:var(--suave);font-size:15px;padding:16px 4px}
+  .agregar{position:fixed;left:0;right:0;bottom:0;background:var(--fondo);padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--linea)}
+  .agregar div{display:flex;gap:8px;max-width:560px;margin:0 auto}
+  .agregar input{flex:1;font-size:17px;padding:13px 14px;border-radius:14px;border:1px solid var(--linea);background:var(--tarjeta);color:var(--texto)}
+  .agregar button{border:0;border-radius:14px;background:var(--verde);color:#fff;font-size:26px;width:54px}
+  .siempre{display:flex;flex-wrap:wrap;gap:6px;margin:10px 2px}
+  .siempre button{border:1px solid var(--linea);background:var(--tarjeta);color:var(--texto);border-radius:10px;padding:7px 10px;font-size:14px}
+  .mas{border:0;background:none;color:var(--suave);font-size:20px;width:30px}
+  dialog{border:0;border-radius:18px;background:var(--tarjeta);color:var(--texto);width:min(92vw,420px)}
+  dialog input{width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--linea);background:var(--fondo);color:var(--texto);margin:4px 0 10px}
+  dialog .botones{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+  dialog button{border:0;background:none;color:var(--verde);font-size:15px;font-weight:600;padding:8px}
+  .rojo{color:#c0392b!important}
+  #sinCodigo{padding:30px 20px;text-align:center;color:var(--suave)}
+</style>
+</head>
+<body>
+<header><h1>🛒 Lista del súper</h1><button class="mas" id="refrescar" aria-label="Actualizar">⟳</button></header>
+<div id="estado"></div>
+<main>
+  <div id="sinCodigo" hidden>Esta lista se abre con el link que te mandó Martín desde Mi plata.</div>
+  <div id="app" hidden>
+    <div class="tabs"><button id="t0" class="on"></button><button id="t1"></button></div>
+    <div class="card" id="lista"></div>
+    <div class="siempre" id="deSiempre"></div>
+  </div>
+</main>
+<div class="agregar" id="barra" hidden><div><input id="nuevo" placeholder="Ej: azúcar 1 kg" enterkeyhint="done" autocomplete="off"><button id="btnAgregar" aria-label="Agregar">+</button></div></div>
+
+<dialog id="dlg">
+  <h3 id="dTitulo" style="margin-top:0"></h3>
+  <label>Nombre<input id="dNombre"></label>
+  <label>Unidad (paquetes, kg, sachets…)<input id="dUnidad"></label>
+  <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="dSiempre" style="width:20px;margin:0"> De siempre (atajo para sumarlo rápido)</label>
+  <div class="botones">
+    <button id="dSacar">Sacar de la lista</button>
+    <button id="dBorrar" class="rojo">Borrar</button>
+    <button id="dCancelar">Cancelar</button>
+    <button id="dGuardar">Guardar</button>
+  </div>
+</dialog>
+
+<script>
+/* Lista del súper compartida con Mi plata (Firebase mi-plata-casa, /listas/{código}).
+   Mismo formato que la app: cada producto lleva "u" (hora de su último cambio) y gana el cambio más nuevo. */
+const CLAVE_API = 'AIzaSyDr7dxEhJq__3ehw6VhoD2ZmVl-Khhs4HY';
+const BASE = 'https://firestore.googleapis.com/v1/projects/mi-plata-casa/databases/(default)/documents/listas/';
+const $ = id => document.getElementById(id);
+
+let codigo = (location.hash || '').slice(1).trim();
+try { if (codigo) localStorage.setItem('superCodigo', codigo); else codigo = localStorage.getItem('superCodigo') || ''; } catch (e) {}
+let prods = {};
+try { prods = JSON.parse(localStorage.getItem('superProds') || '{}'); } catch (e) {}
+let pestana = 0, editando = null, sincronizando = false, pendiente = false;
+
+const UNIDADES = new Set('kg kilo kilos g gr gramos l lt litro litros ml cc paquete paquetes paq sachet sachets botella botellas lata latas caja cajas frasco frascos docena docenas unidad unidades u bolsa bolsas rollo rollos pack packs'.split(' '));
+function normal(t) { return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+function cantTxt(n) { return (Math.round(n * 100) / 100).toString().replace('.', ','); }
+function interpretar(texto) {
+  const pal = texto.trim().split(/\s+/).filter(Boolean);
+  const num = t => { const v = parseFloat(t.replace(',', '.')); return isFinite(v) && v > 0 && v < 1000 && /^[\d.,]+$/.test(t) ? v : null; };
+  let cant = null, unidad = null;
+  if (pal.length >= 3 && num(pal[pal.length - 2]) != null && UNIDADES.has(normal(pal[pal.length - 1]))) { unidad = pal.pop(); cant = num(pal.pop()); }
+  else if (pal.length >= 2 && num(pal[pal.length - 1]) != null) cant = num(pal.pop());
+  else if (pal.length >= 2 && num(pal[0]) != null) { cant = num(pal.shift()); if (pal.length >= 2 && UNIDADES.has(normal(pal[0]))) unidad = pal.shift(); }
+  const nombre = pal.join(' ');
+  return { nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1), cant, unidad };
+}
+const vivos = () => Object.entries(prods).filter(([, p]) => !p.x).map(([id, p]) => ({ id, ...p })).sort((a, b) => normal(a.n).localeCompare(normal(b.n)));
+const enLista = p => !p.x && (p.c || 0) > 0;
+function idNuevo() { return Date.now().toString(36) + Math.floor(1000 + Math.random() * 9000).toString(36); }
+
+function cambiar(id, cambios) {
+  prods[id] = { ...(prods[id] || {}), ...cambios, u: Date.now() };
+  guardarLocal(); dibujar(); sincronizar();
+}
+function guardarLocal() { try { localStorage.setItem('superProds', JSON.stringify(prods)); } catch (e) {} }
+
+function agregar() {
+  const t = $('nuevo').value; if (!t.trim()) return;
+  const { nombre, cant, unidad } = interpretar(t); if (!nombre) return;
+  const ya = vivos().find(p => normal(p.n) === normal(nombre));
+  if (pestana === 0) {
+    if (ya) cambiar(ya.id, { c: cant || (ya.ul > 0 ? ya.ul : 1), un: unidad || ya.un || '', t: false });
+    else cambiar(idNuevo(), { n: nombre, h: 0, un: unidad || '', c: cant || 1, t: false, ul: 0, pr: 0, fp: '', s: false, al: [] });
+  } else {
+    if (ya) cambiar(ya.id, { h: cant || 1, un: unidad || ya.un || '' });
+    else cambiar(idNuevo(), { n: nombre, h: cant || 1, un: unidad || '', c: 0, t: false, ul: 0, pr: 0, fp: '', s: false, al: [] });
+  }
+  $('nuevo').value = '';
+}
+
+function filaCantidad(n, unidad, alCambiar) {
+  const paso = ['kg', 'kilo', 'kilos', 'l', 'lt', 'litro', 'litros'].includes(normal(unidad || '')) ? 0.5 : 1;
+  const d = document.createElement('div'); d.className = 'cant';
+  const menos = document.createElement('button'); menos.textContent = '−'; menos.onclick = e => { e.stopPropagation(); alCambiar(Math.max(0, n - paso)); };
+  const txt = document.createElement('span'); txt.textContent = cantTxt(n) + (unidad ? ' ' + unidad : '');
+  const mas = document.createElement('button'); mas.textContent = '+'; mas.onclick = e => { e.stopPropagation(); alCambiar(n + paso); };
+  d.append(menos, txt, mas); return d;
+}
+
+function dibujar() {
+  if (!codigo) { $('sinCodigo').hidden = false; return; }
+  $('app').hidden = false; $('barra').hidden = false;
+  const todos = vivos();
+  const comprar = todos.filter(enLista), casa = todos.filter(p => !enLista(p) || (p.h || 0) > 0);
+  $('t0').textContent = `Para comprar (${comprar.length})`; $('t1').textContent = `Hay en casa (${casa.length})`;
+  $('t0').className = pestana === 0 ? 'on' : ''; $('t1').className = pestana === 1 ? 'on' : '';
+  $('nuevo').placeholder = pestana === 0 ? 'Ej: azúcar 1 kg' : 'Ej: arroz 2 paquetes';
+  const L = $('lista'); L.innerHTML = '';
+  const items = pestana === 0 ? comprar : casa;
+  if (!items.length) {
+    const v = document.createElement('div'); v.className = 'vacio';
+    v.textContent = pestana === 0 ? 'No falta nada. Cuando algo se termine, tocá "Se acabó" en Hay en casa o escribilo abajo.' : 'Anotá lo que hay en la alacena (ej.: "arroz 2 paquetes").';
+    L.append(v);
+  }
+  for (const p of items) {
+    const f = document.createElement('div'); f.className = 'fila';
+    const nom = document.createElement('div'); nom.className = 'nombre'; nom.textContent = p.n;
+    if (pestana === 0) {
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!p.t; cb.onchange = () => cambiar(p.id, { t: cb.checked });
+      if (p.t) nom.classList.add('tachado');
+      nom.onclick = () => cambiar(p.id, { t: !p.t });
+      f.append(cb, nom, filaCantidad(p.c, p.un, v => cambiar(p.id, { c: v, t: v > 0 && p.t })));
+    } else {
+      if (!(p.h > 0)) nom.style.color = 'var(--suave)';
+      nom.onclick = () => abrir(p);
+      f.append(nom, filaCantidad(p.h || 0, p.un, v => cambiar(p.id, { h: v })));
+      if (!enLista(p)) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = 'Se acabó';
+        b.onclick = () => cambiar(p.id, { h: 0, c: p.ul > 0 ? p.ul : 1, t: false }); f.append(b); }
+      else { const s = document.createElement('span'); s.textContent = '🛒'; f.append(s); }
+    }
+    const m = document.createElement('button'); m.className = 'mas'; m.textContent = '⋮'; m.setAttribute('aria-label', 'Más'); m.onclick = () => abrir(p);
+    f.append(m); L.append(f);
+  }
+  const S = $('deSiempre'); S.innerHTML = '';
+  if (pestana === 0) for (const p of todos.filter(p => p.s && !enLista(p))) {
+    const b = document.createElement('button'); b.textContent = '+ ' + p.n; b.onclick = () => cambiar(p.id, { c: p.ul > 0 ? p.ul : 1, t: false }); S.append(b);
+  }
+}
+
+function abrir(p) {
+  editando = p; $('dTitulo').textContent = p.n; $('dNombre').value = p.n; $('dUnidad').value = p.un || ''; $('dSiempre').checked = !!p.s;
+  $('dSacar').hidden = !enLista(p); $('dBorrar').textContent = 'Borrar'; $('dlg').showModal();
+}
+$('dCancelar').onclick = () => $('dlg').close();
+$('dGuardar').onclick = () => { cambiar(editando.id, { n: $('dNombre').value.trim() || editando.n, un: $('dUnidad').value.trim(), s: $('dSiempre').checked }); $('dlg').close(); };
+$('dSacar').onclick = () => { cambiar(editando.id, { c: 0, t: false }); $('dlg').close(); };
+$('dBorrar').onclick = () => { if ($('dBorrar').textContent === 'Borrar') { $('dBorrar').textContent = '¿Seguro? Tocá otra vez'; return; } cambiar(editando.id, { x: true }); $('dlg').close(); };
+$('t0').onclick = () => { pestana = 0; dibujar(); };
+$('t1').onclick = () => { pestana = 1; dibujar(); };
+$('btnAgregar').onclick = agregar;
+$('nuevo').addEventListener('keydown', e => { if (e.key === 'Enter') agregar(); });
+$('refrescar').onclick = () => sincronizar();
+
+/* ---------- Sincronizar con Firebase ---------- */
+async function bajar() {
+  const r = await fetch(BASE + codigo + '?key=' + CLAVE_API);
+  if (r.status === 404) return { p: {}, hora: null };
+  if (!r.ok) throw new Error('Firebase ' + r.status);
+  const o = await r.json();
+  let p = {}; try { p = JSON.parse(o.fields?.p?.stringValue || '{}'); } catch (e) {}
+  return { p, hora: o.updateTime };
+}
+async function subir(p, hora) {
+  const cond = hora ? 'currentDocument.updateTime=' + encodeURIComponent(hora) : 'currentDocument.exists=false';
+  const r = await fetch(BASE + codigo + '?key=' + CLAVE_API + '&' + cond, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { p: { stringValue: JSON.stringify(p) } } }) });
+  if (r.ok) return true;
+  if ([400, 409, 412].includes(r.status)) return false;
+  throw new Error('Firebase ' + r.status);
+}
+function juntar(a, b) {
+  const t = { ...a };
+  for (const [id, p] of Object.entries(b)) if (!t[id] || (p.u || 0) > (t[id].u || 0)) t[id] = p;
+  return t;
+}
+async function sincronizar() {
+  if (!codigo) return;
+  if (sincronizando) { pendiente = true; return; }
+  sincronizando = true; $('estado').textContent = 'Actualizando…';
+  try {
+    for (let i = 0; i < 4; i++) {
+      const remoto = await bajar();
+      const junta = juntar(prods, remoto.p);
+      const igual = JSON.stringify(Object.keys(junta).sort().map(k => [k, junta[k].u])) === JSON.stringify(Object.keys(remoto.p).sort().map(k => [k, remoto.p[k].u]));
+      prods = juntar(junta, prods); guardarLocal();
+      if (igual && remoto.hora) break;
+      if (await subir(junta, remoto.hora)) break;
+    }
+    $('estado').textContent = '✓ Al día con Martín · ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) {
+    $('estado').textContent = 'Sin internet: lo que anotes se guarda y se manda cuando haya señal';
+  }
+  sincronizando = false; dibujar();
+  if (pendiente) { pendiente = false; sincronizar(); }
+}
+
+dibujar();
+sincronizar();
+setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 10000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});
+</script>
+</body>
+</html>
