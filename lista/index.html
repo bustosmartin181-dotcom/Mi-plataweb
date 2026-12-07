@@ -184,7 +184,7 @@ function vistaComprar(V) {
   }
   /* La lista */
   const L = el('<div class="card"></div>');
-  if (!comprar.length) L.append(el('<div class="vacio">No falta nada. Cuando algo se termine, tocá "Se acabó" en En casa o escribilo abajo.</div>'));
+  if (!comprar.length) L.append(el('<div class="vacio">No falta nada. Cuando algo se termine, tocá "Se acabó" en En casa o escribilo abajo.<br><br>¿Ya compraste? Escaneá el ticket: cada producto se guarda con su precio.</div>'));
   for (const p of comprar) {
     const f = el('<div class="fila"></div>');
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!p.t; cb.onchange = () => cambiar(p.id, { t: cb.checked });
@@ -200,13 +200,11 @@ function vistaComprar(V) {
   if (sie.length) { const S2 = el('<div class="siempre"></div>');
     for (const p of sie) { const b = el(`<button>+ ${esc(p.n)}</button>`); b.onclick = () => cambiar(p.id, { c: p.ul > 0 ? p.ul : 1, t: false }); S2.append(b); }
     V.append(S2); }
-  if (comprar.length) {
-    const ch = S.enChanguito(prods);
-    if (ch.length) V.append(el(`<div class="suave" style="text-align:center">En el changuito: ${ch.length} · ≈ ${pesos(S.estimado(ch))}</div>`));
-    const b1 = el('<button class="boton sec">📷 Escanear ticket</button>'); b1.onclick = elegirFoto;
-    const b2 = el('<button class="boton">✓ Terminé la compra</button>'); b2.onclick = terminar;
-    V.append(b1, b2);
-  }
+  /* 📷 Escanear ticket: siempre a mano (aunque la lista esté vacía) */
+  const ch = S.enChanguito(prods);
+  if (ch.length) V.append(el(`<div class="suave" style="text-align:center">En el changuito: ${ch.length} · ≈ ${pesos(S.estimado(ch))}</div>`));
+  const b1 = el('<button class="boton sec">📷 Escanear ticket</button>'); b1.onclick = elegirFoto; V.append(b1);
+  if (comprar.length || totalTicket) { const b2 = el('<button class="boton">✓ Terminé la compra</button>'); b2.onclick = terminar; V.append(b2); }
 }
 
 /* 🏠 En casa */
@@ -515,9 +513,9 @@ function revisarTicket(l) {
   const suma = l.renglones.reduce((s, r) => s + r.precio, 0);
   const opciones = sel => lista.map(p => `<option value="${p.id}" ${sel === p.id ? 'selected' : ''}>✓ ${esc(p.n)}</option>`).join('')
     + `<option value="+" ${sel === '+' ? 'selected' : ''}>➕ Agregar como nuevo</option><option value="-" ${sel === '-' ? 'selected' : ''}>✖ No es de la lista</option>`;
-  ventana(`<h3>Lo que leí del ticket</h3><div class="suave" style="margin-bottom:8px">Revisá a qué producto corresponde cada renglón. Lo que corrijas lo aprendo para la próxima.</div>
+  ventana(`<h3>Lo que leí del ticket</h3><div class="suave" style="margin-bottom:8px">Revisá a qué producto corresponde cada renglón. Lo que no está en tu lista entra como nuevo (así se guarda su precio); si no es comida, elegí "No es de la lista". Lo que corrijas lo aprendo.</div>
     <div style="max-height:52vh;overflow:auto">${l.renglones.map((r, i) => `<div class="ticketR"><div class="renglon" style="padding:0"><span class="suave">${esc(r.texto)}</span>
-      <b>${pesos(r.precio)}${r.cant !== 1 ? ' (' + S.cantTxt(r.cant) + ')' : ''}</b></div><select data-i="${i}">${opciones(elegidos[i] || '-')}</select></div>`).join('')}</div>
+      <b>${pesos(r.precio)}${r.cant !== 1 ? ' (' + S.cantTxt(r.cant) + ')' : ''}</b></div><select data-i="${i}">${opciones(elegidos[i] || '+')}</select></div>`).join('')}</div>
     <div style="margin-top:8px;font-size:14px">Suma de los renglones: <b>${pesos(suma)}</b>${l.total != null ? '<br>Total del ticket: <b>' + pesos(l.total) + '</b>' : ''}</div>
     ${l.total != null && Math.abs(l.total - suma) > 1 ? '<div class="suave" style="color:var(--naranja)">⚠️ No coinciden: puede que algún renglón no se haya leído bien.</div>' : ''}
     <div class="botones"><button id="no">Cancelar</button><button id="si">Listo</button></div>`, d => {
