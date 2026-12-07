@@ -56,12 +56,13 @@
     <div class="siempre" id="deSiempre"></div>
   </div>
 </main>
-<div class="agregar" id="barra" hidden><div><input id="nuevo" placeholder="Ej: azúcar 1 kg" enterkeyhint="done" autocomplete="off"><button id="btnAgregar" aria-label="Agregar">+</button></div></div>
+<div class="agregar" id="barra" hidden><div><input id="nuevo" placeholder="Ej: arroz 2 paquetes de 1 kg" enterkeyhint="done" autocomplete="off"><button id="btnAgregar" aria-label="Agregar">+</button></div></div>
 
 <dialog id="dlg">
   <h3 id="dTitulo" style="margin-top:0"></h3>
   <label>Nombre<input id="dNombre"></label>
-  <label>Unidad (paquetes, kg, sachets…)<input id="dUnidad"></label>
+  <label>Cómo viene (paquete, botella, sachet…)<input id="dUnidad"></label>
+  <label>De cuánto (1 kg, 500 g, 1,5 L…)<input id="dTam"></label>
   <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="dSiempre" style="width:20px;margin:0"> De siempre (atajo para sumarlo rápido)</label>
   <div class="botones">
     <button id="dSacar">Sacar de la lista</button>
@@ -84,19 +85,47 @@ let prods = {};
 try { prods = JSON.parse(localStorage.getItem('superProds') || '{}'); } catch (e) {}
 let pestana = 0, editando = null, sincronizando = false, pendiente = false;
 
-const UNIDADES = new Set('kg kilo kilos g gr gramos l lt litro litros ml cc paquete paquetes paq sachet sachets botella botellas lata latas caja cajas frasco frascos docena docenas unidad unidades u bolsa bolsas rollo rollos pack packs'.split(' '));
+const ENVASES = {paquete:'paquetes',botella:'botellas',sachet:'sachets',lata:'latas',caja:'cajas',frasco:'frascos',bolsa:'bolsas',docena:'docenas',rollo:'rollos',pack:'packs',unidad:'unidades',sobre:'sobres',pote:'potes',bidon:'bidones',maple:'maples',atado:'atados',tubo:'tubos',barra:'barras'};
+const ABREV = {paq:'paquete',u:'unidad',un:'unidad',uni:'unidad',bot:'botella'};
+const MEDIDAS = {kg:'kg',kgs:'kg',kilo:'kg',kilos:'kg',k:'kg',g:'g',gr:'g',grs:'g',gramo:'g',gramos:'g',l:'L',lt:'L',lts:'L',litro:'L',litros:'L',ml:'ml',cc:'ml',cm3:'ml'};
 function normal(t) { return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
 function cantTxt(n) { return (Math.round(n * 100) / 100).toString().replace('.', ','); }
+const numero = t => /^[\d.,]+$/.test(t) ? (v => v > 0 && v < 10000 ? v : null)(parseFloat(t.replace(',', '.'))) : null;
+function singular(t) { const n = normal(t); if (!n) return ''; if (ABREV[n]) return ABREV[n]; if (ENVASES[n]) return n;
+  const k = Object.keys(ENVASES).find(k => ENVASES[k] === n); return k || t.trim().toLowerCase(); }
+const esEnvase = t => { const n = normal(t); return !!(ENVASES[n] || ABREV[n] || Object.values(ENVASES).includes(n)); };
+function tamano(t) { const x = t.trim().toLowerCase().replace(/ /g, ''); const m = x.match(/^([\d.,]+)([a-z0-9]+)$/);
+  if (!m) return null; const v = numero(m[1]); const u = MEDIDAS[m[2]]; return v && u ? cantTxt(v) + ' ' + u : null; }
+function acomodar(un, tm) { un = un || ''; tm = tm || '';
+  if (tm.trim()) return [singular(un), tm]; const t = tamano(un); if (t) return ['', t];
+  const pal = un.trim().split(/\s+/).filter(Boolean);
+  if (pal.length && esEnvase(pal[0])) { const t2 = tamano(pal.slice(1).filter(w => normal(w) !== 'de').join(' ')); if (t2) return [singular(pal[0]), t2]; }
+  return [singular(un), '']; }
 function interpretar(texto) {
   const pal = texto.trim().split(/\s+/).filter(Boolean);
-  const num = t => { const v = parseFloat(t.replace(',', '.')); return isFinite(v) && v > 0 && v < 1000 && /^[\d.,]+$/.test(t) ? v : null; };
-  let cant = null, unidad = null;
-  if (pal.length >= 3 && num(pal[pal.length - 2]) != null && UNIDADES.has(normal(pal[pal.length - 1]))) { unidad = pal.pop(); cant = num(pal.pop()); }
-  else if (pal.length >= 2 && num(pal[pal.length - 1]) != null) cant = num(pal.pop());
-  else if (pal.length >= 2 && num(pal[0]) != null) { cant = num(pal.shift()); if (pal.length >= 2 && UNIDADES.has(normal(pal[0]))) unidad = pal.shift(); }
+  let tam = null, envase = null, cant = null, i = 0;
+  while (i < pal.length && tam == null) {
+    const junto = tamano(pal[i]);
+    const sep = i + 1 < pal.length && numero(pal[i]) != null && MEDIDAS[normal(pal[i + 1])] ? tamano(pal[i] + pal[i + 1]) : null;
+    if (junto) { tam = junto; pal.splice(i, 1); } else if (sep) { tam = sep; pal.splice(i, 2); } else i++;
+    if (tam && i > 0 && normal(pal[i - 1] || '') === 'de') pal.splice(i - 1, 1);
+  }
+  const iE = pal.findIndex(esEnvase);
+  if (iE >= 0 && pal.length > 1) { envase = singular(pal.splice(iE, 1)[0]); if (iE < pal.length && iE > 0 && normal(pal[iE]) === 'de') pal.splice(iE, 1); }
+  if (pal.length >= 2 && numero(pal[0]) != null) cant = numero(pal.shift());
+  else if (pal.length >= 2 && numero(pal[pal.length - 1]) != null) cant = numero(pal.pop());
   const nombre = pal.join(' ');
-  return { nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1), cant, unidad };
+  return { nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1), cant, envase, tam };
 }
+function textoCant(n, envase, tam) {
+  if (!(n > 0)) return 'No hay';
+  const c = cantTxt(n);
+  if (envase) return c + ' ' + (n === 1 ? envase : (ENVASES[envase] || envase + 's')) + (tam ? ' de ' + tam : '');
+  if (tam) return n === 1 ? tam : c + ' × ' + tam;
+  return c;
+}
+/* datos de antes: una sola "unidad" → cómo viene + de cuánto */
+for (const p of Object.values(prods)) { const [u, t] = acomodar(p.un, p.tm); p.un = u; p.tm = t; }
 const vivos = () => Object.entries(prods).filter(([, p]) => !p.x).map(([id, p]) => ({ id, ...p })).sort((a, b) => normal(a.n).localeCompare(normal(b.n)));
 const enLista = p => !p.x && (p.c || 0) > 0;
 function idNuevo() { return Date.now().toString(36) + Math.floor(1000 + Math.random() * 9000).toString(36); }
@@ -109,23 +138,23 @@ function guardarLocal() { try { localStorage.setItem('superProds', JSON.stringif
 
 function agregar() {
   const t = $('nuevo').value; if (!t.trim()) return;
-  const { nombre, cant, unidad } = interpretar(t); if (!nombre) return;
+  const { nombre, cant, envase, tam } = interpretar(t); if (!nombre) return;
   const ya = vivos().find(p => normal(p.n) === normal(nombre));
   if (pestana === 0) {
-    if (ya) cambiar(ya.id, { c: cant || (ya.ul > 0 ? ya.ul : 1), un: unidad || ya.un || '', t: false });
-    else cambiar(idNuevo(), { n: nombre, h: 0, un: unidad || '', c: cant || 1, t: false, ul: 0, pr: 0, fp: '', s: false, al: [] });
+    if (ya) cambiar(ya.id, { c: cant || (ya.ul > 0 ? ya.ul : 1), un: envase || ya.un || '', tm: tam || ya.tm || '', t: false });
+    else cambiar(idNuevo(), { n: nombre, h: 0, un: envase || '', tm: tam || '', c: cant || 1, t: false, ul: 0, pr: 0, fp: '', s: false, al: [] });
   } else {
-    if (ya) cambiar(ya.id, { h: cant || 1, un: unidad || ya.un || '' });
-    else cambiar(idNuevo(), { n: nombre, h: cant || 1, un: unidad || '', c: 0, t: false, ul: 0, pr: 0, fp: '', s: false, al: [] });
+    if (ya) cambiar(ya.id, { h: cant || 1, un: envase || ya.un || '', tm: tam || ya.tm || '' });
+    else cambiar(idNuevo(), { n: nombre, h: cant || 1, un: envase || '', tm: tam || '', c: 0, t: false, ul: 0, pr: 0, fp: '', s: false, al: [] });
   }
   $('nuevo').value = '';
 }
 
-function filaCantidad(n, unidad, alCambiar) {
-  const paso = ['kg', 'kilo', 'kilos', 'l', 'lt', 'litro', 'litros'].includes(normal(unidad || '')) ? 0.5 : 1;
+function filaCantidad(n, p, alCambiar) {
+  const paso = ['kg', 'kilo', 'kilos', 'l', 'lt', 'litro', 'litros'].includes(normal(p.un || '')) ? 0.5 : 1;
   const d = document.createElement('div'); d.className = 'cant';
   const menos = document.createElement('button'); menos.textContent = '−'; menos.onclick = e => { e.stopPropagation(); alCambiar(Math.max(0, n - paso)); };
-  const txt = document.createElement('span'); txt.textContent = cantTxt(n) + (unidad ? ' ' + unidad : '');
+  const txt = document.createElement('span'); txt.textContent = cantTxt(n); txt.style.minWidth = '18px'; txt.style.textAlign = 'center';
   const mas = document.createElement('button'); mas.textContent = '+'; mas.onclick = e => { e.stopPropagation(); alCambiar(n + paso); };
   d.append(menos, txt, mas); return d;
 }
@@ -137,7 +166,7 @@ function dibujar() {
   const comprar = todos.filter(enLista), casa = todos.filter(p => !enLista(p) || (p.h || 0) > 0);
   $('t0').textContent = `Para comprar (${comprar.length})`; $('t1').textContent = `Hay en casa (${casa.length})`;
   $('t0').className = pestana === 0 ? 'on' : ''; $('t1').className = pestana === 1 ? 'on' : '';
-  $('nuevo').placeholder = pestana === 0 ? 'Ej: azúcar 1 kg' : 'Ej: arroz 2 paquetes';
+  $('nuevo').placeholder = pestana === 0 ? 'Ej: arroz 2 paquetes de 1 kg' : 'Ej: aceite 1 botella de 1,5 L';
   const L = $('lista'); L.innerHTML = '';
   const items = pestana === 0 ? comprar : casa;
   if (!items.length) {
@@ -148,15 +177,16 @@ function dibujar() {
   for (const p of items) {
     const f = document.createElement('div'); f.className = 'fila';
     const nom = document.createElement('div'); nom.className = 'nombre'; nom.textContent = p.n;
+    const det = document.createElement('small'); det.textContent = textoCant(pestana === 0 ? p.c : (p.h || 0), p.un, p.tm); nom.append(det);
     if (pestana === 0) {
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!p.t; cb.onchange = () => cambiar(p.id, { t: cb.checked });
       if (p.t) nom.classList.add('tachado');
       nom.onclick = () => cambiar(p.id, { t: !p.t });
-      f.append(cb, nom, filaCantidad(p.c, p.un, v => cambiar(p.id, { c: v, t: v > 0 && p.t })));
+      f.append(cb, nom, filaCantidad(p.c, p, v => cambiar(p.id, { c: v, t: v > 0 && p.t })));
     } else {
       if (!(p.h > 0)) nom.style.color = 'var(--suave)';
       nom.onclick = () => abrir(p);
-      f.append(nom, filaCantidad(p.h || 0, p.un, v => cambiar(p.id, { h: v })));
+      f.append(nom, filaCantidad(p.h || 0, p, v => cambiar(p.id, { h: v })));
       if (!enLista(p)) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = 'Se acabó';
         b.onclick = () => cambiar(p.id, { h: 0, c: p.ul > 0 ? p.ul : 1, t: false }); f.append(b); }
       else { const s = document.createElement('span'); s.textContent = '🛒'; f.append(s); }
@@ -171,11 +201,11 @@ function dibujar() {
 }
 
 function abrir(p) {
-  editando = p; $('dTitulo').textContent = p.n; $('dNombre').value = p.n; $('dUnidad').value = p.un || ''; $('dSiempre').checked = !!p.s;
+  editando = p; $('dTitulo').textContent = p.n; $('dNombre').value = p.n; $('dUnidad').value = p.un || ''; $('dTam').value = p.tm || ''; $('dSiempre').checked = !!p.s;
   $('dSacar').hidden = !enLista(p); $('dBorrar').textContent = 'Borrar'; $('dlg').showModal();
 }
 $('dCancelar').onclick = () => $('dlg').close();
-$('dGuardar').onclick = () => { cambiar(editando.id, { n: $('dNombre').value.trim() || editando.n, un: $('dUnidad').value.trim(), s: $('dSiempre').checked }); $('dlg').close(); };
+$('dGuardar').onclick = () => { cambiar(editando.id, { n: $('dNombre').value.trim() || editando.n, un: singular($('dUnidad').value), tm: tamano($('dTam').value) || $('dTam').value.trim(), s: $('dSiempre').checked }); $('dlg').close(); };
 $('dSacar').onclick = () => { cambiar(editando.id, { c: 0, t: false }); $('dlg').close(); };
 $('dBorrar').onclick = () => { if ($('dBorrar').textContent === 'Borrar') { $('dBorrar').textContent = '¿Seguro? Tocá otra vez'; return; } cambiar(editando.id, { x: true }); $('dlg').close(); };
 $('t0').onclick = () => { pestana = 0; dibujar(); };
