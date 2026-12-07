@@ -435,13 +435,33 @@ function elegirFoto() {
 let lectorListo = null;
 function cargarLector() {
   if (window.Tesseract) return Promise.resolve();
-  if (!lectorListo) lectorListo = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = TESSERACT; s.onload = ok; s.onerror = () => { lectorListo = null; mal(new Error('sin internet')); }; document.head.append(s); });
+  if (!lectorListo) lectorListo = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = TESSERACT; s.onload = ok; s.onerror = () => { lectorListo = null; mal(new Error('no bajó tesseract.min.js')); }; document.head.append(s); });
   return lectorListo;
 }
+/** Un error con el paso en que pasó, para que el mensaje diga algo útil (y no "[object Event]"). */
+class ErrorPaso extends Error { constructor(paso, causa) { super(paso + ': ' + detalle(causa)); this.paso = paso; } }
+function detalle(e) {
+  if (!e) return 'sin detalle';
+  if (e instanceof Error) return e.message || e.name;
+  if (typeof e === 'string') return e;
+  if (e.message) return e.message;
+  if (e.type) return 'evento ' + e.type + (e.target && e.target.tagName ? ' en ' + e.target.tagName.toLowerCase() : '');
+  try { return JSON.stringify(e).slice(0, 200); } catch (x) { return String(e); }
+}
+/** Abre la foto de 3 maneras distintas (algunos teléfonos fallan con una y andan con otra). */
+async function abrirFoto(archivo) {
+  const intentos = [];
+  try { return await createImageBitmap(archivo, { imageOrientation: 'from-image' }); } catch (e) { intentos.push(detalle(e)); }
+  try { return await createImageBitmap(archivo); } catch (e) { intentos.push(detalle(e)); }
+  const url = URL.createObjectURL(archivo);
+  try { return await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; }); }
+  catch (e) { intentos.push(detalle(e)); }
+  const tipo = (archivo.type || archivo.name.split('.').pop() || '?').toLowerCase();
+  const e = new ErrorPaso('Abrir la foto', `formato ${tipo}, ${Math.round(archivo.size / 1024)} KB · ` + intentos.join(' | '));
+  e.heic = /heic|heif/.test(tipo); throw e;
+}
 async function prepararFoto(archivo) {
-  let img;
-  try { img = await createImageBitmap(archivo, { imageOrientation: 'from-image' }); }
-  catch (e) { img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = URL.createObjectURL(archivo); }); }
+  const img = await abrirFoto(archivo);
   const esc2 = Math.min(1, 2200 / Math.max(img.width, img.height));
   const c = document.createElement('canvas'); c.width = Math.round(img.width * esc2); c.height = Math.round(img.height * esc2);
   const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
@@ -455,14 +475,23 @@ async function leerTicket(archivo) {
   ventana('<h3>📷 Leyendo el ticket…</h3><div id="prog" class="suave">Preparando…</div><div class="barraProg"><div id="progB" style="width:3%"></div></div>');
   const avance = (t, p) => { const a = $('prog'), b = $('progB'); if (a) a.textContent = t; if (b && p != null) b.style.width = Math.round(p * 100) + '%'; };
   try {
-    await cargarLector();
-    const foto = await prepararFoto(archivo);
-    const w = await Tesseract.createWorker('spa', 1, { logger: m => {
-      if (m.status === 'recognizing text') avance('Leyendo los renglones…', 0.3 + m.progress * 0.7);
-      else if (/load|download/i.test(m.status || '')) avance('Bajando el lector (solo la primera vez)…', (m.progress || 0) * 0.3);
-    } });
-    const { data } = await w.recognize(foto);
-    await w.terminate();
+    const foto = await prepararFoto(archivo).catch(e => { throw e instanceof ErrorPaso ? e : new ErrorPaso('Preparar la foto', e); });
+    avance('Bajando el lector (solo la primera vez)…', 0.02);
+    await cargarLector().catch(e => { throw new ErrorPaso('Bajar el lector', e); });
+    let w;
+    try {
+      w = await Tesseract.createWorker('spa', 1, {
+        workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+        corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
+        langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/spa/4.0.0_best_int',
+        errorHandler: () => {},
+        logger: m => {
+          if (m.status === 'recognizing text') avance('Leyendo los renglones…', 0.3 + m.progress * 0.7);
+          else if (/load|download/i.test(m.status || '')) avance('Bajando el lector (solo la primera vez)…', (m.progress || 0) * 0.3);
+        } });
+    } catch (e) { throw new ErrorPaso('Arrancar el lector', e); }
+    let data;
+    try { ({ data } = await w.recognize(foto)); } catch (e) { throw new ErrorPaso('Leer el texto', e); } finally { w.terminate().catch(() => {}); }
     const piezas = (data.words || []).map(x => ({ texto: x.text, x: (x.bbox.x0 + x.bbox.x1) / 2, y: (x.bbox.y0 + x.bbox.y1) / 2, alto: x.bbox.y1 - x.bbox.y0 }));
     const lineas = S.renglones(piezas);
     const l = S.leerTexto(lineas);
@@ -471,8 +500,14 @@ async function leerTicket(archivo) {
       <div class="botones"><button id="ok">Entendido</button></div>`, d => d.querySelector('#ok').onclick = cerrar);
     revisarTicket(l);
   } catch (e) {
-    ventana(`<h3>No pude leer la foto</h3><div>${navigator.onLine ? 'Probá de nuevo o elegila desde la galería.' : 'La primera vez hace falta internet para bajar el lector.'}</div>
-      <div class="suave">(${esc(e.message || e)})</div><div class="botones"><button id="ok">Entendido</button></div>`, d => d.querySelector('#ok').onclick = cerrar);
+    const paso = e.paso || '';
+    const consejo = e.heic ? 'La foto está en formato HEIF, que Chrome no puede abrir. En la cámara: ⚙️ Ajustes → Formatos de imagen → apagá "Fotos HEIF". O sacale una captura de pantalla a la foto y elegí la captura desde la galería.'
+      : paso === 'Abrir la foto' ? 'No pude abrir esa imagen. Probá sacándole una captura de pantalla a la foto y elegí la captura desde la galería.'
+      : !navigator.onLine || paso === 'Bajar el lector' || paso === 'Arrancar el lector' ? 'No pude bajar el lector de texto. La primera vez hace falta internet (con wifi es mejor). Probá de nuevo.'
+      : 'Probá de nuevo, o elegila desde la galería.';
+    ventana(`<h3>No pude leer la foto</h3><div>${consejo}</div>
+      <div class="suave" style="margin-top:8px;word-break:break-word">Detalle para Claude: ${esc(e.message || detalle(e))}</div>
+      <div class="botones"><button id="ok">Entendido</button></div>`, d => d.querySelector('#ok').onclick = cerrar);
   }
 }
 function revisarTicket(l) {
