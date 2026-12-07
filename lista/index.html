@@ -430,6 +430,17 @@ function elegirFoto() {
 }
 ['fotoCamara', 'fotoGaleria'].forEach(i => $(i).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) leerTicket(f); });
 
+const HEIC2ANY = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+const scripts = {};
+function cargarScript(src) {
+  if (!scripts[src]) scripts[src] = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok;
+    s.onerror = () => { delete scripts[src]; mal(new Error('no bajó ' + src.split('/').pop())); }; document.head.append(s); });
+  return scripts[src];
+}
+/** ¿Es HEIF aunque no lo diga el nombre? (los primeros bytes dicen "ftypheic", "ftypmif1"…) */
+async function esHeif(archivo) {
+  try { const t = new TextDecoder().decode(await archivo.slice(4, 12).arrayBuffer()); return /^ftyp(heic|heix|hevc|mif1|msf1|heim|heis)/.test(t); } catch (e) { return false; }
+}
 let lectorListo = null;
 function cargarLector() {
   if (window.Tesseract) return Promise.resolve();
@@ -455,6 +466,16 @@ async function abrirFoto(archivo) {
   try { return await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; }); }
   catch (e) { intentos.push(detalle(e)); }
   const tipo = (archivo.type || archivo.name.split('.').pop() || '?').toLowerCase();
+  /* Fotos HEIF/HEIC (las del Samsung con "Fotos HEIF" prendido): Chrome no las abre, así que se pasan a JPG acá mismo */
+  if (/heic|heif/.test(tipo) || await esHeif(archivo)) {
+    try {
+      const avance = $('prog'); if (avance) avance.textContent = 'Pasando la foto HEIF a JPG…';
+      await cargarScript(HEIC2ANY);
+      let jpg = await heic2any({ blob: archivo, toType: 'image/jpeg', quality: 0.92 });
+      if (Array.isArray(jpg)) jpg = jpg[0];
+      return await createImageBitmap(jpg);
+    } catch (e) { intentos.push('heic2any: ' + detalle(e)); }
+  }
   const e = new ErrorPaso('Abrir la foto', `formato ${tipo}, ${Math.round(archivo.size / 1024)} KB · ` + intentos.join(' | '));
   e.heic = /heic|heif/.test(tipo); throw e;
 }
