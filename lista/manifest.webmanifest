@@ -1,7 +1,7 @@
 {
-  "name": "Lista del súper",
+  "name": "Súper de casa",
   "short_name": "Súper",
-  "description": "La lista del súper de casa, compartida con Mi plata",
+  "description": "Lista del súper, caja, precios y tickets de casa",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
